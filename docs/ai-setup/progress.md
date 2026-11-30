@@ -13,7 +13,7 @@
 - Model split: Opus plans + implements; independent review on Sonnet in a separate, fresh session.
 
 ## Current phase
-**Phase 3 — in progress (started 2026-11-30). Steps 1–3 done. Owner switched to the "recommended path" (see Plan change): phase 4.1 `./mvnw verify` done; next: off-limits hook + `.env*` gitignore, then first story via `/bmad-build`.**
+**Phase 3 — in progress (started 2026-11-30). Steps 1–3 done. Owner switched to the "recommended path" (see Plan change): phase 4.1 `./mvnw verify` and 4.2 off-limits guard done; next: `.env*` gitignore, then first story via `/bmad-build`.**
 (Phase 0 done 2026-11-29; Phase 1 done 2026-11-29; Phase 2 done 2026-11-30.)
 
 ## Phase 3 — shared context (2026-11-30)
@@ -57,6 +57,15 @@ Owner asked when BMad development starts. Agreed order: **phase 4 `./verify` →
 - Slow tests noticed: event `OutboxIT` 180 s, `EventServiceApplicationIT` / booking ITs ~45–50 s each (likely Kafka/client timeouts) — candidate story, not touched.
 - Docs: `AGENTS.md` running section rewritten (root wrapper command, single-class commands, keep-UTC rule; provenance → `4d7add4`); README Tests section + prerequisites fixed, stale Phase-4 seeding note removed. README `spring-boot:run` lines still stale → fix in phase 3 step 4 after a live run.
 - Undo: revert the commit.
+- Committed `d7e1eb8`; `chore/ai-setup` fast-forwarded into `master` and deleted (owner-approved). Owner pushed `master` to `origin` (2026-11-30) — Git Credential Manager needed an interactive sign-in the agent session can't show. **From now on work happens on `master`** (owner policy; ground rule "never touch master" is superseded).
+
+### 4.2 Off-limits guard — done, not committed yet
+- `.claude/settings.json` (project, committed): one `PreToolUse` hook, matcher `Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell`, `node "$CLAUDE_PROJECT_DIR/.claude/hooks/guard-offlimits.mjs"`, `onFailure: block` (fails closed if node is missing).
+- `guard-offlimits.mjs` (no deps): **deny** edits to existing `*-service/.../db/migration/V*` (new files allowed); **ask** for seat-claim core (`SeatRepository`, `SeatHoldCreator`, `SeatHoldService`), any `config/SecurityConfig.java`, identity `jwt/**`, payment `webhook/**`, `.claude/settings.json`, `.claude/hooks/**`, `skills-lock.json`. Shell commands: heuristic (protected path + write verb). Reads never blocked. Headless `-p`: ask ⇒ denied.
+- Verified 2026-11-30: `node --test .claude/hooks/guard-offlimits.test.mjs` 24/24; registered command pipe-tested in Git Bash; **live**: an Edit to `V3__add_payment_in_flight_index.sql` was denied by the hook in-session, file unchanged.
+- Known limits: indirect writes (scripts, whole-tree `git checkout .`) are not caught; creating a migration via shell redirect is denied (use the Write tool).
+- AGENTS.md Policy: one line pointing at the guard ("a denial is deliberate — stop and ask").
+- Undo: delete `.claude/settings.json` and `.claude/hooks/`.
 
 ## Phase 2 — BMad v7 install (2026-11-30)
 - Branch **`chore/ai-setup`** created from `master` @ `f6796fe`. Owner-approved commit **`c4321c4`** (2026-11-30): `.claude/skills/`, `skills-lock.json`, this file. Not pushed. Owner approves every commit.

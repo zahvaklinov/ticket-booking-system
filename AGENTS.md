@@ -11,6 +11,7 @@ Microservices ticketing backend: assigned seats, atomic multi-seat holds, Stripe
 - Never edit, rename or delete an existing Flyway migration (`*/src/main/resources/db/migration/V*`) — they are applied; add the next `V<n>__*.sql` instead. This includes the misnamed `V2__add_refund_submitted_at.sql.sql` in payment-service.
 - Ask the owner before changing the seat-claim core: the conditional `UPDATE ... WHERE status = 'AVAILABLE'` in `booking-service/.../seat/SeatRepository.java`, hold creation and idempotency recovery in `.../seathold/SeatHoldCreator.java` and `SeatHoldService.java`.
 - Ask the owner before changing security or Stripe webhook code: any `config/SecurityConfig.java`, `identity-service/.../jwt/`, `payment-service/.../webhook/`.
+- The three rules above are enforced by `.claude/hooks/guard-offlimits.mjs` (deny or ask). A guard denial is deliberate: stop and ask the owner; never route around it with another tool or a shell command. Tests: `node --test .claude/hooks/guard-offlimits.test.mjs`.
 - Never print, log or commit a secret; name the file and the problem instead. Stripe keys come only from `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET`; the JWT signing key stays in gitignored `identity-service/keys/`.
 - Follow `docs/requirements.md` strictly; propose any deviation as a labelled alternative and wait for the owner's approval (§39).
 - Agents implement the work end to end; the owner reviews and signs off (§37).
