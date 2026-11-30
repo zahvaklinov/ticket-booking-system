@@ -13,7 +13,7 @@
 - Model split: Opus plans + implements; independent review on Sonnet in a separate, fresh session.
 
 ## Current phase
-**Phase 3 — in progress (started 2026-11-30). Steps 1–3 done. Owner switched to the "recommended path" (see Plan change): phase 4.1 `./mvnw verify` and 4.2 off-limits guard done; next: `.env*` gitignore, then first story via `/bmad-build`.**
+**Phase 3 — in progress (started 2026-11-30). Steps 1–3 done. Owner switched to the "recommended path" (see Plan change): phase 4.1 `./mvnw verify`, 4.2 off-limits guard, 4.3 `.env*` gitignore done; next: first story (ticket via Sofia, build via `/bmad-build`).**
 (Phase 0 done 2026-11-29; Phase 1 done 2026-11-29; Phase 2 done 2026-11-30.)
 
 ## Phase 3 — shared context (2026-11-30)
@@ -66,6 +66,14 @@ Owner asked when BMad development starts. Agreed order: **phase 4 `./verify` →
 - Known limits: indirect writes (scripts, whole-tree `git checkout .`) are not caught; creating a migration via shell redirect is denied (use the Write tool).
 - AGENTS.md Policy: one line pointing at the guard ("a denial is deliberate — stop and ask").
 - Undo: delete `.claude/settings.json` and `.claude/hooks/`.
+- Committed `ce05b52` (owner-approved).
+
+### 4.3 `.env*` ignored — done
+- Root `.gitignore` block "Local secrets and personal settings": `.env`, `.env.*`, `!.env.example`, `.claude/settings.local.json`. No `.env` files existed (preventive).
+- Verified with `git check-ignore`: `.env`, `.env.local`, `payment-service/.env`, `.claude/settings.local.json` ignored; `.env.example` not ignored.
+- Undo: remove the block.
+
+**Guardrails for the recommended path are complete. Next: first story via Sofia (`bmad-agent-po`) → `/bmad-build` — booking consumes `PaymentSucceeded`.**
 
 ## Phase 2 — BMad v7 install (2026-11-30)
 - Branch **`chore/ai-setup`** created from `master` @ `f6796fe`. Owner-approved commit **`c4321c4`** (2026-11-30): `.claude/skills/`, `skills-lock.json`, this file. Not pushed. Owner approves every commit.
