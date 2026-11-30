@@ -1,0 +1,10 @@
+# Team overrides for bmad-build — owner decisions, 2026-12-01.
+# Sparse: these entries are appended to the shipped defaults; nothing else changes.
+
+[workflow]
+
+persistent_facts = [
+  """Owner rule, overriding Step 5 "Commit and Complete": never create a commit and never push. When the build is done, leave the changes uncommitted, show the completion summary with a proposed commit message, and ask the owner to approve the commit. Commit only after an explicit yes from the owner in this session.""",
+
+  """Owner rule, test evidence: when the work comes from a ticket with numbered acceptance criteria, the plan's `## Verification` section ends with a `### Test evidence` table, one row per ticket criterion, with columns: Criterion (number and name) | Test(s) (Class#method) | What it asserts | Command to run it | Last result. Fill the first four columns when planning. Before presenting, fill "Last result" from the actual verification run (pass or fail, with the date); a test that did not run counts as not passing. The ticket's extra high-risk check, when it has one, gets its own row. List every criterion without a passing test under a `### Gaps` heading below the table, with the reason, and name the gaps in the completion summary; never drop one silently.""",
+]

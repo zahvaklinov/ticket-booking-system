@@ -73,6 +73,14 @@ Owner asked when BMad development starts. Agreed order: **phase 4 `./verify` →
 - Verified with `git check-ignore`: `.env`, `.env.local`, `payment-service/.env`, `.claude/settings.local.json` ignored; `.env.example` not ignored.
 - Undo: remove the block.
 
+- Committed `510e052`; pushed `d7e1eb8..510e052` (2026-11-30).
+
+### First story prepared (2026-11-30 → 12-01)
+- Ticket `_bmad-output/backlog/story-a-verified-payment-confirms-the-booking.md` (backlog/1, refined, risk high) written with Sofia; committed `413506d`. Owner decisions in its Notes: ownership check in scope; a hold whose seat slipped away ends RELEASED with remaining seats AVAILABLE; extra check = Kafka round-trip test; approved test dependency `org.testcontainers:kafka` 1.21.4 in booking-service.
+- **`_bmad/custom/bmad-build.toml`** (team, committed): two `persistent_facts` — (1) never commit or push; at the end stop and ask the owner (overrides build step 5's auto-commit); (2) every ticket-driven plan's `## Verification` ends with a `### Test evidence` table (criterion → test → what it asserts → command → last result) plus `### Gaps`. Verified: `resolve_customization.py --check` ok, both facts resolve.
+- Not covered: `bmad-build-auto` also commits locally (unattended, cannot ask) — decide in phase 7.
+- Next: start `/bmad-build` for backlog/1 in a **fresh chat**.
+
 **Guardrails for the recommended path are complete. Next: first story via Sofia (`bmad-agent-po`) → `/bmad-build` — booking consumes `PaymentSucceeded`.**
 
 ## Phase 2 — BMad v7 install (2026-11-30)
