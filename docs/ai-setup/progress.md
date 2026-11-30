@@ -13,7 +13,7 @@
 - Model split: Opus plans + implements; independent review on Sonnet in a separate, fresh session.
 
 ## Current phase
-**Phase 3 — in progress (started 2026-11-30). Steps 1–3 done (`/bmad setup`, `AGENTS.md` + `docs/requirements.md`, `CLAUDE.md`); next: step 4 `Run:` / `E2E:` lines.**
+**Phase 3 — in progress (started 2026-11-30). Steps 1–3 done. Owner switched to the "recommended path" (see Plan change): phase 4.1 `./mvnw verify` done; next: off-limits hook + `.env*` gitignore, then first story via `/bmad-build`.**
 (Phase 0 done 2026-11-29; Phase 1 done 2026-11-29; Phase 2 done 2026-11-30.)
 
 ## Phase 3 — shared context (2026-11-30)
@@ -43,6 +43,20 @@
 - Verified 2026-11-30: fresh `claude -p --model sonnet --tools=none` from repo root (prompt on stdin) quoted the `JAVA_TOOL_OPTIONS` line verbatim and named `AGENTS.md` via the `CLAUDE.md` import.
 - PowerShell gotcha for headless runs: `--tools ""` loses the empty string and swallows the prompt; use `--tools=none` (or `=`-joined flags) and pipe the prompt on stdin.
 - Undo: delete `CLAUDE.md`.
+- Committed `4d7add4` (owner-approved).
+
+### Plan change (owner, 2026-11-30) — "recommended path"
+Owner asked when BMad development starts. Agreed order: **phase 4 `./verify` → off-limits hook (+ `.env*` gitignore) → start building stories interactively with `/bmad-build`, one at a time**; phase 7 automation only after a few interactive stories prove the flow. Rest of phase 3 (step 4 `Run:`/`E2E:`, Winston assessment, ADRs) runs alongside or is trimmed. Phases 5–6 of the original plan are not described anywhere in this file — ask the owner before assuming their content. First stories (from phase 0 wiring gaps): PaymentSucceeded consumer → refund-result consumer → cancellation endpoint + producer → event update + `EventUpdated`; Sofia (`bmad-agent-po`) writes the tickets from `docs/requirements.md`.
+
+## Phase 4 — guardrails
+### 4.1 One-command build (`./mvnw verify`) — done, not committed yet
+- Root aggregator `pom.xml` (packaging `pom`, 4 modules; services keep `spring-boot-starter-parent`), root Maven wrapper copied from event-service (`mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties`, 3.9.16 only-script), root `.gitattributes` (`/mvnw` LF, `*.cmd` CRLF); stage `mvnw` with `--chmod=+x`.
+- UTC fix (option a): each service pom `<properties>` gets `argLine` and `spring-boot.run.jvmArguments` = `-Duser.timezone=UTC`. `JAVA_TOOL_OPTIONS` workaround no longer needed.
+- Verified 2026-11-30, env var unset: `.\mvnw.cmd -B -fae verify` green in the repo (123 tests: event 18+11, booking 0+32, identity 6+10, payment 20+26; ~8 min) and green again in a fresh clone (committed HEAD + changed files). Single-class commands verified (`-pl booking-service verify -Dit.test=SeatHoldConcurrencyIT`, `-pl event-service test -Dtest=EventTest`).
+- **Unexplained:** the very first full run failed after 36 s with a Surefire `ForkStarter.fork` error; the head of the log was lost (output piped through `Select-String` in a background job). Two later runs green. If it recurs, capture the full log to a file.
+- Slow tests noticed: event `OutboxIT` 180 s, `EventServiceApplicationIT` / booking ITs ~45–50 s each (likely Kafka/client timeouts) — candidate story, not touched.
+- Docs: `AGENTS.md` running section rewritten (root wrapper command, single-class commands, keep-UTC rule; provenance → `4d7add4`); README Tests section + prerequisites fixed, stale Phase-4 seeding note removed. README `spring-boot:run` lines still stale → fix in phase 3 step 4 after a live run.
+- Undo: revert the commit.
 
 ## Phase 2 — BMad v7 install (2026-11-30)
 - Branch **`chore/ai-setup`** created from `master` @ `f6796fe`. Owner-approved commit **`c4321c4`** (2026-11-30): `.claude/skills/`, `skills-lock.json`, this file. Not pushed. Owner approves every commit.

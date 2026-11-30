@@ -1,5 +1,5 @@
 <!-- bmad:context -->
-<!-- Verified 2026-11-30 against 4029f3e. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
+<!-- Verified 2026-11-30 against 4d7add4. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
 
 ## ticket-booking-system
 
@@ -24,10 +24,10 @@ Microservices ticketing backend: assigned seats, atomic multi-seat holds, Stripe
 
 ## Running and verifying
 
-- There is no root `pom.xml` and only event-service has a Maven wrapper, so bare `mvn test` / `mvn verify` from the README fail. Run each service from the repo root: `./event-service/mvnw -f <svc>/pom.xml verify` (PowerShell: `.\event-service\mvnw.cmd -f <svc>\pom.xml verify`).
-- Set `JAVA_TOOL_OPTIONS=-Duser.timezone=UTC` before tests: otherwise the JVM reports `Europe/Kiev`, the `postgres:16` test containers reject it, and every `*IT` in event, booking and identity fails.
-- Start Docker Desktop first. `*IT` = Testcontainers integration tests (Failsafe, run by `verify`); `*Test` = unit tests.
-- Verify: `verify` is green for all four services with the two lines above.
+- Verify: `./mvnw verify` from the repo root (PowerShell: `.\mvnw.cmd verify`) builds and tests all four services, ~8 minutes. Use the root wrapper; there is no global `mvn` here.
+- While iterating, build one service: `./mvnw -pl booking-service verify`; one IT class: `./mvnw -pl booking-service verify -Dit.test=SeatHoldConcurrencyIT`; one unit class: `./mvnw -pl event-service test -Dtest=EventTest`.
+- Start Docker Desktop first. `*IT` = Testcontainers integration tests (Failsafe, run by `verify` only, not `test`); `*Test` = unit tests.
+- Keep `-Duser.timezone=UTC` in each service's `argLine` and `spring-boot.run.jvmArguments` — without it the JDBC driver sends the Windows-derived `Europe/Kiev`, which `postgres:16` rejects.
 - Running payment-service locally needs `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; its tests use dummy values.
 
 ## Conventions that differ from defaults

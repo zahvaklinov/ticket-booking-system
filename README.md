@@ -326,7 +326,7 @@ Phase 0 produced a complete state-transition specification for Event, Seat, Seat
 
 ## Running locally
 
-**Prerequisites:** JDK 17 · Maven · Docker Desktop
+**Prerequisites:** JDK 17 · Docker Desktop (Maven comes via the `./mvnw` wrapper)
 
 ```bash
 # Start the databases
@@ -343,25 +343,16 @@ Swagger UI: [`localhost:8080/swagger-ui.html`](http://localhost:8080/swagger-ui.
 
 Flyway applies migrations automatically at startup.
 
-> [!NOTE]
-> Until Phase 4 wires up Kafka, Booking Service's `event_bookability` projection has no live population path. To exercise seat holds locally, insert a row manually:
->
-> ```sql
-> INSERT INTO event_bookability
->     (event_id, status, booking_opens_at_utc, booking_closes_at_utc, start_time_utc)
-> VALUES
->     ('<event-id>', 'PUBLISHED', now() - interval '1 day',
->      now() + interval '30 days', now() + interval '31 days');
-> ```
-
 ### Tests
 
+Run from the repository root with the Maven wrapper (no global Maven needed); Docker must be running.
+
 ```bash
-mvn test      # unit tests
-mvn verify    # includes Testcontainers integration tests (requires Docker)
+./mvnw verify                      # all four services: unit + Testcontainers integration tests
+./mvnw -pl booking-service verify  # one service
 ```
 
-Integration tests are suffixed `IT`; unit tests are suffixed `Test`.
+On Windows PowerShell use `.\mvnw.cmd`. Integration tests are suffixed `IT` (Failsafe, `verify` only); unit tests are suffixed `Test`.
 
 ---
 
