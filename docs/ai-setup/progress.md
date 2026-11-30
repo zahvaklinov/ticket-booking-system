@@ -13,7 +13,7 @@
 - Model split: Opus plans + implements; independent review on Sonnet in a separate, fresh session.
 
 ## Current phase
-**Phase 3 — in progress (started 2026-11-30). Steps 1–2 done (`/bmad setup`, `AGENTS.md` + `docs/requirements.md`); next: step 3 `CLAUDE.md` = `@AGENTS.md`.**
+**Phase 3 — in progress (started 2026-11-30). Steps 1–3 done (`/bmad setup`, `AGENTS.md` + `docs/requirements.md`, `CLAUDE.md`); next: step 4 `Run:` / `E2E:` lines.**
 (Phase 0 done 2026-11-29; Phase 1 done 2026-11-29; Phase 2 done 2026-11-30.)
 
 ## Phase 3 — shared context (2026-11-30)
@@ -36,6 +36,13 @@
 - Spec gap (owner: as recommended): README's "Phase 0 state-transition specification" does not exist in the repo; treat the claim as stale. Requirements §28 APIs are suggestions; existing code wins (e.g. `POST /internal/seat-holds/{id}/reserve-for-payment`).
 - Follow-ups noted, not done: README "Running locally" stale (bare `mvn`, Phase-4 seeding note) → fix with phase 4 `./verify`; misleading javadoc `BookingConfirmationService.java:49` → later story; remove the timezone pitfall line once phase 4 pins UTC.
 - Undo step 2: delete `AGENTS.md`, `docs/requirements.md`.
+- Committed `067ed60` (owner-approved).
+
+### Step 3 — `CLAUDE.md` = `@AGENTS.md` (written, not committed yet)
+- `CLAUDE.md` is the single line `@AGENTS.md`.
+- Verified 2026-11-30: fresh `claude -p --model sonnet --tools=none` from repo root (prompt on stdin) quoted the `JAVA_TOOL_OPTIONS` line verbatim and named `AGENTS.md` via the `CLAUDE.md` import.
+- PowerShell gotcha for headless runs: `--tools ""` loses the empty string and swallows the prompt; use `--tools=none` (or `=`-joined flags) and pipe the prompt on stdin.
+- Undo: delete `CLAUDE.md`.
 
 ## Phase 2 — BMad v7 install (2026-11-30)
 - Branch **`chore/ai-setup`** created from `master` @ `f6796fe`. Owner-approved commit **`c4321c4`** (2026-11-30): `.claude/skills/`, `skills-lock.json`, this file. Not pushed. Owner approves every commit.
@@ -168,7 +175,7 @@ WSL2 enabled by owner (`wsl --install --no-distribution` + reboot). All below ar
 Phase 3 (new session; read this file first):
 1. ~~Owner runs `/bmad setup`; Claude checks with `/bmad status`.~~ Done 2026-11-30 (see Phase 3 step 1).
 2. ~~`/bmad-project-context` → `AGENTS.md`~~ Done 2026-11-30 (see Phase 3 step 2). `Verify:` line already in it.
-3. `CLAUDE.md` = `@AGENTS.md`.
+3. ~~`CLAUDE.md` = `@AGENTS.md`.~~ Done 2026-11-30, import verified headless.
 4. Add `Verify:`, `Run:`, `E2E:` lines. Until phase 4 exists, `Verify:` can only be the per-service workaround above; note the timezone issue.
 5. Winston (`bmad-agent-architect`) agent-readiness assessment.
 6. ADRs via his `decision-record` template; candidates listed under "Where the project stands".
