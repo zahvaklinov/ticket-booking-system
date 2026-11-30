@@ -13,11 +13,21 @@
 - Model split: Opus plans + implements; independent review on Sonnet in a separate, fresh session.
 
 ## Current phase
-**Phase 2 — done (2026-11-30). Owner reloads VS Code / starts a new Claude Code session and runs `/bmad setup`; that session starts Phase 3 by reading this file.**
-(Phase 0 done 2026-11-29; Phase 1 done 2026-11-29.)
+**Phase 3 — in progress (started 2026-11-30). Step 1 (`/bmad setup`) done; next: step 2 `/bmad-project-context` → `AGENTS.md`.**
+(Phase 0 done 2026-11-29; Phase 1 done 2026-11-29; Phase 2 done 2026-11-30.)
+
+## Phase 3 — shared context (2026-11-30)
+### Step 1 — `/bmad setup` (done, not committed yet)
+- Owner approved the proposed values as-is. Ran `.claude/skills/bmad/scripts/setup.py` (project scope) → `status: created`; `--status` afterwards: `current: true`, no problems.
+- Team config `_bmad/config.toml` (committed): `project_name = ticket-booking-system`, `output_folder = {project-root}/_bmad-output`, `design_system = ""`, `repo_topology = monorepo`.
+- Personal `_bmad/custom/config.user.toml` (gitignored via `_bmad/custom/.gitignore` = `*.user.toml`): tiers quick `claude-haiku-5-5`, standard + deep `claude-opus-5-5` (Fable skipped: budget); capabilities subagents on, inline visuals / computer use / browser off. No knowledge sources or artifact destinations.
+- New tracked candidates: `_bmad/config.toml`, `_bmad/custom/.gitignore`, `_bmad/render/.gitignore`, `_bmad/scripts/*.py` (10), `_bmad/method/scripts/tickets.py`. Nothing written to `~/.bmad`, `~/.claude`, `~/.agents` (all skills project-scope → only repo `skills-lock.json` is relevant).
+- v6 cleanup check (`migrate_v6.py`): no leftovers, no stale keys.
+- **Outside the repo:** BMad's startup check writes an update-check cache to `%LOCALAPPDATA%\bmad\cache\` (found after the fact; ~1 KB). First-run "onboarded" marker deliberately not written. Undo: delete `%LOCALAPPDATA%\bmad`.
+- Undo step 1: delete `_bmad/`.
 
 ## Phase 2 — BMad v7 install (2026-11-30)
-- Branch **`chore/ai-setup`** created from `master` @ `f6796fe`. Nothing committed yet (owner approves every commit).
+- Branch **`chore/ai-setup`** created from `master` @ `f6796fe`. Owner-approved commit **`c4321c4`** (2026-11-30): `.claude/skills/`, `skills-lock.json`, this file. Not pushed. Owner approves every commit.
 - Command run from repo root (owner chose the two extra flags; flags checked with `install --help` first):
   `npx bmad-method@7.1.0 install -m method -t claude-code -y --copy --no-telemetry`
   - `--copy`: real files in the repo instead of links from a shared store (Developer Mode off → symlinks would fail; keeps clean clones working; nothing written to `~/.bmad`).
@@ -145,7 +155,7 @@ WSL2 enabled by owner (`wsl --install --no-distribution` + reboot). All below ar
 
 ## Next
 Phase 3 (new session; read this file first):
-1. Owner runs `/bmad setup`; Claude checks with `/bmad status`. If setup offers a v6 migration, there is nothing to migrate (phase 0: no v6 leftovers).
+1. ~~Owner runs `/bmad setup`; Claude checks with `/bmad status`.~~ Done 2026-11-30 (see Phase 3 step 1).
 2. `/bmad-project-context` → `AGENTS.md` (index, <200 lines, verified), incl. a "what's wired / what isn't" map from phase 0.
 3. `CLAUDE.md` = `@AGENTS.md`.
 4. Add `Verify:`, `Run:`, `E2E:` lines. Until phase 4 exists, `Verify:` can only be the per-service workaround above; note the timezone issue.
