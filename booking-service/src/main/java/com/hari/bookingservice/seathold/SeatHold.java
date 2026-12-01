@@ -89,6 +89,22 @@ public class SeatHold {
         this.releasedAt = now;
     }
 
+    /**
+     * Releases a hold whose payment succeeded but which can no longer be confirmed because one
+     * of its seats is no longer held by it (§18 step 5). Deliberately separate from
+     * {@link #release(Instant)}, which stays limited to ACTIVE holds released by their owner.
+     */
+    public void releaseAfterFailedConfirmation(Instant now) {
+        if (this.status == SeatHoldStatus.RELEASED) {
+            return;
+        }
+        if (this.status != SeatHoldStatus.PAYMENT_PENDING) {
+            throw new InvalidSeatHoldTransitionException(this.status, SeatHoldStatus.RELEASED);
+        }
+        this.status = SeatHoldStatus.RELEASED;
+        this.releasedAt = now;
+    }
+
     public void expire(Instant now) {
         if (this.status == SeatHoldStatus.EXPIRED) {
             return;

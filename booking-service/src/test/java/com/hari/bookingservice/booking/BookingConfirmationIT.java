@@ -82,7 +82,7 @@ class BookingConfirmationIT {
         confirmationService.reserveForPayment(hold.id(), Instant.now().plusSeconds(300));
 
         ConfirmationResult result = confirmationService.confirmFromPayment(
-                UUID.randomUUID(), hold.id(), new BigDecimal("120.00"), "EUR");
+                UUID.randomUUID(), hold.id(), userId, new BigDecimal("120.00"), "EUR");
 
         assertTrue(result.isConfirmed());
         Booking booking = result.booking();
@@ -114,7 +114,7 @@ class BookingConfirmationIT {
         confirmationService.reserveForPayment(hold.id(), Instant.now().plusSeconds(300));
 
         Booking booking = confirmationService.confirmFromPayment(
-                UUID.randomUUID(), hold.id(), new BigDecimal("120.00"), "EUR").booking();
+                UUID.randomUUID(), hold.id(), userId, new BigDecimal("120.00"), "EUR").booking();
 
         List<BookingItem> items = bookingItemRepository.findByBookingId(booking.getId());
         assertEquals(2, items.size());
@@ -141,7 +141,7 @@ class BookingConfirmationIT {
         // 50.0 and 50.00 are equal numerically but not by BigDecimal.equals — the service must
         // use compareTo, or a correct payment would be rejected and refunded for no reason.
         ConfirmationResult result = confirmationService.confirmFromPayment(
-                UUID.randomUUID(), hold.id(), new BigDecimal("50.0"), "EUR");
+                UUID.randomUUID(), hold.id(), userId, new BigDecimal("50.0"), "EUR");
 
         assertTrue(result.isConfirmed());
         assertEquals(1, bookingRepository.count());
@@ -157,9 +157,9 @@ class BookingConfirmationIT {
         UUID paymentId = UUID.randomUUID();
 
         Booking first = confirmationService
-                .confirmFromPayment(paymentId, hold.id(), new BigDecimal("50.00"), "EUR").booking();
+                .confirmFromPayment(paymentId, hold.id(), userId, new BigDecimal("50.00"), "EUR").booking();
         Booking second = confirmationService
-                .confirmFromPayment(paymentId, hold.id(), new BigDecimal("50.00"), "EUR").booking();
+                .confirmFromPayment(paymentId, hold.id(), userId, new BigDecimal("50.00"), "EUR").booking();
 
         assertEquals(first.getId(), second.getId());
         assertEquals(1, bookingRepository.count(),
@@ -180,7 +180,7 @@ class BookingConfirmationIT {
         confirmationService.reserveForPayment(hold.id(), Instant.now().plusSeconds(300));
 
         ConfirmationResult result = confirmationService.confirmFromPayment(
-                UUID.randomUUID(), hold.id(), new BigDecimal("10.00"), "EUR");
+                UUID.randomUUID(), hold.id(), userId, new BigDecimal("10.00"), "EUR");
 
         assertFalse(result.isConfirmed());
         assertNotNull(result.failureReason());
@@ -198,7 +198,7 @@ class BookingConfirmationIT {
         confirmationService.reserveForPayment(hold.id(), Instant.now().plusSeconds(300));
 
         ConfirmationResult result = confirmationService.confirmFromPayment(
-                UUID.randomUUID(), hold.id(), new BigDecimal("50.00"), "USD");
+                UUID.randomUUID(), hold.id(), userId, new BigDecimal("50.00"), "USD");
 
         assertFalse(result.isConfirmed());
         assertEquals(0, bookingRepository.count());
@@ -212,7 +212,7 @@ class BookingConfirmationIT {
         // deliberately no reserveForPayment — the hold is still ACTIVE
 
         ConfirmationResult result = confirmationService.confirmFromPayment(
-                UUID.randomUUID(), hold.id(), new BigDecimal("50.00"), "EUR");
+                UUID.randomUUID(), hold.id(), userId, new BigDecimal("50.00"), "EUR");
 
         assertFalse(result.isConfirmed());
         assertEquals(0, bookingRepository.count());
@@ -234,7 +234,7 @@ class BookingConfirmationIT {
         });
 
         ConfirmationResult result = confirmationService.confirmFromPayment(
-                UUID.randomUUID(), hold.id(), new BigDecimal("50.00"), "EUR");
+                UUID.randomUUID(), hold.id(), userId, new BigDecimal("50.00"), "EUR");
 
         assertFalse(result.isConfirmed());
         assertEquals(0, bookingRepository.count());
@@ -248,7 +248,7 @@ class BookingConfirmationIT {
         UUID paymentId = UUID.randomUUID();
         // hold left ACTIVE — never reserved for payment
 
-        confirmationService.confirmFromPayment(paymentId, hold.id(), new BigDecimal("50.00"), "EUR");
+        confirmationService.confirmFromPayment(paymentId, hold.id(), userId, new BigDecimal("50.00"), "EUR");
 
         OutboxEntry event = outboxRepository.findAll().stream()
                 .filter(entry -> entry.getEventType().equals("BookingConfirmationFailed"))
@@ -263,6 +263,74 @@ class BookingConfirmationIT {
         assertEquals(hold.id().toString(), payload.get("holdId").asString());
         assertFalse(payload.get("reason").asString().isBlank(),
                 "the reason ends up in operational logs and support tickets");
+    }
+
+    @Test
+    void paymentFromAnotherCustomerIsRefundedNotBooked() {
+        Seat a1 = createSeat("A1", "50.00");
+        SeatHoldResponse hold = createHold(List.of(a1));
+        confirmationService.reserveForPayment(hold.id(), Instant.now().plusSeconds(300));
+        UUID paymentId = UUID.randomUUID();
+
+        ConfirmationResult result = confirmationService.confirmFromPayment(
+                paymentId, hold.id(), UUID.randomUUID(), new BigDecimal("50.00"), "EUR");
+
+        assertFalse(result.isConfirmed());
+        assertEquals(0, bookingRepository.count());
+        assertEquals(SeatHoldStatus.PAYMENT_PENDING,
+                seatHoldRepository.findById(hold.id()).orElseThrow().getStatus());
+        Seat seat = seatRepository.findById(a1.getId()).orElseThrow();
+        assertEquals(SeatStatus.HELD, seat.getStatus());
+        assertEquals(hold.id(), seat.getActiveHoldId());
+        assertEquals(List.of(paymentId.toString()), failurePaymentIds());
+    }
+
+    @Test
+    void holdWithASlippedSeatIsReleasedAndRefunded() {
+        Seat a1 = createSeat("A1", "50.00");
+        Seat a2 = createSeat("A2", "50.00");
+        SeatHoldResponse hold = createHold(List.of(a1, a2));
+        confirmationService.reserveForPayment(hold.id(), Instant.now().plusSeconds(300));
+        UUID paymentId = UUID.randomUUID();
+        slipSeat(a2);
+
+        ConfirmationResult result = confirmationService.confirmFromPayment(
+                paymentId, hold.id(), userId, new BigDecimal("100.00"), "EUR");
+
+        assertFalse(result.isConfirmed());
+        assertEquals(0, bookingRepository.count());
+        SeatHold reloaded = seatHoldRepository.findById(hold.id()).orElseThrow();
+        assertEquals(SeatHoldStatus.RELEASED, reloaded.getStatus());
+        assertNotNull(reloaded.getReleasedAt());
+
+        Seat stillHeld = seatRepository.findById(a1.getId()).orElseThrow();
+        assertEquals(SeatStatus.AVAILABLE, stillHeld.getStatus(),
+                "the seat the hold still held is freed, not booked");
+        assertNull(stillHeld.getActiveHoldId());
+        assertTrue(seatRepository.findByEventIdOrderBySeatLabelAsc(eventId).stream()
+                .noneMatch(s -> s.getStatus() == SeatStatus.BOOKED), "no partial confirmation");
+
+        assertEquals(0, countOutboxEvents("BookingConfirmed"));
+        assertEquals(List.of(paymentId.toString()), failurePaymentIds());
+    }
+
+    @Test
+    void releasedHoldIsRefundedNotBooked() {
+        Seat a1 = createSeat("A1", "50.00");
+        SeatHoldResponse hold = createHold(List.of(a1));
+        seatHoldService.release(hold.id(), userId);
+        UUID paymentId = UUID.randomUUID();
+
+        ConfirmationResult result = confirmationService.confirmFromPayment(
+                paymentId, hold.id(), userId, new BigDecimal("50.00"), "EUR");
+
+        assertFalse(result.isConfirmed());
+        assertEquals(0, bookingRepository.count());
+        assertEquals(SeatHoldStatus.RELEASED,
+                seatHoldRepository.findById(hold.id()).orElseThrow().getStatus());
+        assertEquals(SeatStatus.AVAILABLE,
+                seatRepository.findById(a1.getId()).orElseThrow().getStatus());
+        assertEquals(List.of(paymentId.toString()), failurePaymentIds());
     }
 
     // ---------- reserve-for-payment ----------
@@ -287,7 +355,7 @@ class BookingConfirmationIT {
         // human to look at rather than silently triggering a refund.
         assertThrows(SeatHoldNotFoundException.class,
                 () -> confirmationService.confirmFromPayment(
-                        UUID.randomUUID(), UUID.randomUUID(), new BigDecimal("50.00"), "EUR"));
+                        UUID.randomUUID(), UUID.randomUUID(), userId, new BigDecimal("50.00"), "EUR"));
     }
 
     // ---------- fixtures ----------
@@ -301,6 +369,20 @@ class BookingConfirmationIT {
                 new CreateSeatHoldRequest(eventId, seats.stream().map(Seat::getId).toList()),
                 userId,
                 UUID.randomUUID().toString());
+    }
+
+    /** Simulates a seat that slipped away from its hold (e.g. freed by an operator). */
+    private void slipSeat(Seat seat) {
+        jdbcTemplate.update("UPDATE seat SET status = 'AVAILABLE', active_hold_id = NULL, "
+                + "hold_expires_at = NULL WHERE id = ?", seat.getId());
+    }
+
+    private List<String> failurePaymentIds() {
+        return outboxRepository.findAll().stream()
+                .filter(entry -> entry.getEventType().equals("BookingConfirmationFailed"))
+                .map(entry -> jsonMapper.readTree(entry.getPayload())
+                        .get("payload").get("paymentId").asString())
+                .toList();
     }
 
     private long countOutboxEvents(String eventType) {

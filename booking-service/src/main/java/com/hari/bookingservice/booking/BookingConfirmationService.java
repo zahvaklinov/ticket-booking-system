@@ -4,6 +4,7 @@ import com.hari.bookingservice.outbox.BookingConfirmationFailedPayload;
 import com.hari.bookingservice.outbox.OutboxWriter;
 import com.hari.bookingservice.outbox.events.BookingConfirmedPayload;
 import com.hari.bookingservice.seat.SeatRepository;
+import com.hari.bookingservice.seat.SeatStatus;
 import com.hari.bookingservice.seathold.*;
 import com.hari.bookingservice.seathold.exceptions.SeatHoldNotFoundException;
 import org.slf4j.Logger;
@@ -46,15 +47,24 @@ public class BookingConfirmationService {
     }
 
     /**
-     * Confirms a booking from a successful payment. Called by the PaymentSucceeded consumer.
+     * Confirms a booking from a successful payment. Called by the PaymentSucceeded consumer
+     * ({@code PaymentLifecycleHandler}) inside the consumer's dedup transaction.
+     *
+     * Checks run in the order of requirements §18 step 5: existing booking (redelivery) -> hold
+     * exists -> hold is PAYMENT_PENDING -> payment deadline not passed -> amount/currency match ->
+     * the payer owns the hold -> every seat is still held by this hold.
+     *
      * Failure paths publish BookingConfirmationFailed rather than throwing. This is not a style
      * choice: throwing would roll back the transaction and take the outbox row with it, so no
      * refund would ever be triggered — leaving a customer charged for a booking that does not
-     * exist. The only case that still throws is a hold that does not exist at all, which means
-     * the message references something impossible and should be retried and dead-lettered.
+     * exist. Two cases still throw: a hold that does not exist at all (the message references
+     * something impossible and should be retried and dead-lettered), and a seat that slips away
+     * between the seat check and the booking update (rolled back and retried; the retry then
+     * takes the release-and-refund path).
      */
     @Transactional
-    public ConfirmationResult confirmFromPayment(UUID paymentId, UUID holdId, BigDecimal paidAmount, String paidCurrency) {
+    public ConfirmationResult confirmFromPayment(UUID paymentId, UUID holdId, UUID paidByUserId,
+                                                 BigDecimal paidAmount, String paidCurrency) {
 
         // UNIQUE(source_hold_id) is the database-level backstop behind this check.
         Booking existing = bookingRepository.findBySourceHoldId(holdId).orElse(null);
@@ -70,6 +80,14 @@ public class BookingConfirmationService {
                     "hold is " + hold.getStatus() + ", expected PAYMENT_PENDING");
         }
 
+        // A PAYMENT_PENDING hold past its deadline is not payable, even if the sweeper has not
+        // expired it yet.
+        if (hold.getPaymentDeadlineAt() != null
+                && clock.instant().isAfter(hold.getPaymentDeadlineAt())) {
+            return failConfirmation(paymentId, hold,
+                    "payment deadline " + hold.getPaymentDeadlineAt() + " has passed");
+        }
+
         // compareTo, not equals: BigDecimal equality is scale-sensitive, so 50.0 != 50.00.
         if (hold.getTotalAmount().compareTo(paidAmount) != 0
                 || !hold.getCurrency().equals(paidCurrency)) {
@@ -79,23 +97,45 @@ public class BookingConfirmationService {
                             + " " + hold.getCurrency());
         }
 
+        if (!hold.getUserId().equals(paidByUserId)) {
+            return failConfirmation(paymentId, hold,
+                    "payment was made by user " + paidByUserId
+                            + " but the hold belongs to another user");
+        }
+
         List<SeatHoldItem> holdItems = seatHoldItemRepository.findBySeatHoldId(holdId);
+        Instant now = clock.instant();
+
+        // Verify every seat is still held by this hold before mutating anything (§18 step 5).
+        // If one slipped, there is no partial confirmation: release the hold and whatever seats
+        // it still holds, and publish the failure so the payment is refunded (§14).
+        List<UUID> seatIds = holdItems.stream().map(SeatHoldItem::getSeatId).toList();
+        long stillHeld = seatRepository.findAllById(seatIds).stream()
+                .filter(seat -> seat.getStatus() == SeatStatus.HELD
+                        && holdId.equals(seat.getActiveHoldId()))
+                .count();
+        if (stillHeld != holdItems.size()) {
+            // Entity change BEFORE the bulk update: releaseSeatsForHold flushes it first
+            // (flushAutomatically) and then detaches it (clearAutomatically).
+            hold.releaseAfterFailedConfirmation(now);
+            seatRepository.releaseSeatsForHold(holdId);
+            return failConfirmation(paymentId, hold,
+                    "only " + stillHeld + " of " + holdItems.size()
+                            + " seat(s) are still held by the hold");
+        }
 
         // Must happen BEFORE bookSeatsForHold: that query's clearAutomatically = true detaches
         // this entity, after which dirty checking would silently ignore the change.
         // flushAutomatically = true on the query pushes this update out first.
-        Instant now = clock.instant();
         hold.confirm(now);
 
         int seatsBooked = seatRepository.bookSeatsForHold(holdId);
         if (seatsBooked != holdItems.size()) {
-            // A seat slipped away between the status check and the claim. Roll back the hold's
-            // confirmation by failing the whole transaction is NOT an option here, because we
-            // need the failure event to survive — so instead this branch must not have mutated
-            // anything it cannot live with. Marking the hold confirmed above is safe: the
-            // compensating refund is what resolves the customer's position either way.
-            return failConfirmation(paymentId, hold,
-                    "expected to book " + holdItems.size() + " seat(s) but updated " + seatsBooked);
+            // A seat slipped between the check above and this update. Throwing rolls back the
+            // whole transaction (including the consumer's ProcessedMessage row), so the Kafka
+            // retry re-runs this method and the seat check takes the release-and-refund path.
+            throw new IllegalStateException("expected to book " + holdItems.size()
+                    + " seat(s) for hold " + holdId + " but updated " + seatsBooked);
         }
 
         Booking booking = bookingRepository.saveAndFlush(new Booking(

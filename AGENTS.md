@@ -44,7 +44,6 @@ Microservices ticketing backend: assigned seats, atomic multi-seat holds, Stripe
 
 - Agents here lost track of what existed after context compaction. Before adding code, search for an existing class or handler; before calling code, confirm it exists.
 - Not wired yet — do not assume these flows work end to end; delete a line when its flow lands:
-  - `PaymentSucceeded` → booking: no consumer. `BookingConfirmationService.confirmFromPayment` has no production caller despite its javadoc; booking's `PaymentLifecycleHandler` handles only `PaymentCancelled`.
   - Booking cancellation: `Booking.requestCancellation` exists, but there is no endpoint and no `BookingCancellationRequested` producer (payment-service already consumes it).
   - `RefundSucceeded` / `RefundFailed`: produced by payment-service, consumed by nobody.
   - Event update: no endpoint and `EventUpdated` is never produced (booking already consumes it); booking's `/internal/bookings/by-event/{id}/summary` has no caller.
