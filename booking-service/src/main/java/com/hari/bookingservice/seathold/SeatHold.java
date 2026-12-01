@@ -1,6 +1,7 @@
 package com.hari.bookingservice.seathold;
 
 import com.hari.bookingservice.seathold.exceptions.InvalidSeatHoldTransitionException;
+import com.hari.bookingservice.seathold.exceptions.PaymentNotAcceptedException;
 import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -8,6 +9,7 @@ import org.hibernate.annotations.UuidGenerator;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 @Entity
@@ -127,12 +129,45 @@ public class SeatHold {
         this.paymentDeadlineAt = paymentDeadlineAt;
     }
 
-    public void confirm(Instant now) {
+    /**
+     * Decides whether this hold accepts a payment (requirements §18 step 5), without changing
+     * anything and without throwing, so a caller can record the refusal and still commit.
+     * Rules run in this order and the first broken one wins: hold is PAYMENT_PENDING -> payment
+     * deadline not passed (a deadline equal to {@code now} is still payable) -> amount and
+     * currency match -> the payer owns the hold.
+     */
+    public Optional<PaymentRejection> checkPayment(UUID payerId, BigDecimal amount,
+                                                   String currency, Instant now) {
+        if (this.status != SeatHoldStatus.PAYMENT_PENDING) {
+            return Optional.of(PaymentRejection.NOT_PAYMENT_PENDING);
+        }
+        // A PAYMENT_PENDING hold past its deadline is not payable, even if the sweeper has not
+        // expired it yet.
+        if (this.paymentDeadlineAt != null && now.isAfter(this.paymentDeadlineAt)) {
+            return Optional.of(PaymentRejection.PAYMENT_DEADLINE_PASSED);
+        }
+        // compareTo, not equals: BigDecimal equality is scale-sensitive, so 50.0 != 50.00.
+        if (this.totalAmount.compareTo(amount) != 0 || !this.currency.equals(currency)) {
+            return Optional.of(PaymentRejection.AMOUNT_OR_CURRENCY_MISMATCH);
+        }
+        if (!this.userId.equals(payerId)) {
+            return Optional.of(PaymentRejection.NOT_HOLD_OWNER);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Confirms the hold for a payment. Idempotent once CONFIRMED. Re-runs
+     * {@link #checkPayment} and throws {@link PaymentNotAcceptedException} if the payment is
+     * not acceptable, so no caller can confirm a hold without a matching payment.
+     */
+    public void confirm(UUID payerId, BigDecimal amount, String currency, Instant now) {
         if (this.status == SeatHoldStatus.CONFIRMED) {
             return;
         }
-        if (this.status != SeatHoldStatus.PAYMENT_PENDING) {
-            throw new InvalidSeatHoldTransitionException(this.status, SeatHoldStatus.CONFIRMED);
+        Optional<PaymentRejection> rejection = checkPayment(payerId, amount, currency, now);
+        if (rejection.isPresent()) {
+            throw new PaymentNotAcceptedException(this.id, rejection.get());
         }
         this.status = SeatHoldStatus.CONFIRMED;
         this.confirmedAt = now;

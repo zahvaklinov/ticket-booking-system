@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -51,8 +52,11 @@ public class BookingConfirmationService {
      * ({@code PaymentLifecycleHandler}) inside the consumer's dedup transaction.
      *
      * Checks run in the order of requirements §18 step 5: existing booking (redelivery) -> hold
-     * exists -> hold is PAYMENT_PENDING -> payment deadline not passed -> amount/currency match ->
-     * the payer owns the hold -> every seat is still held by this hold.
+     * exists -> the hold accepts the payment ({@link SeatHold#checkPayment}: PAYMENT_PENDING ->
+     * payment deadline not passed -> amount/currency match -> the payer owns the hold) -> every
+     * seat is still held by this hold. The payment rules live in the entity, which re-checks
+     * them in {@link SeatHold#confirm} so no other caller can confirm a hold without a matching
+     * payment; this service owns only the BookingConfirmationFailed reason texts.
      *
      * Failure paths publish BookingConfirmationFailed rather than throwing. This is not a style
      * choice: throwing would roll back the transaction and take the outbox row with it, so no
@@ -75,36 +79,16 @@ public class BookingConfirmationService {
         SeatHold hold = seatHoldRepository.findById(holdId)
                 .orElseThrow(() -> new SeatHoldNotFoundException(holdId));
 
-        if (hold.getStatus() != SeatHoldStatus.PAYMENT_PENDING) {
-            return failConfirmation(paymentId, hold,
-                    "hold is " + hold.getStatus() + ", expected PAYMENT_PENDING");
-        }
+        Instant now = clock.instant();
 
-        // A PAYMENT_PENDING hold past its deadline is not payable, even if the sweeper has not
-        // expired it yet.
-        if (hold.getPaymentDeadlineAt() != null
-                && clock.instant().isAfter(hold.getPaymentDeadlineAt())) {
+        Optional<PaymentRejection> rejection =
+                hold.checkPayment(paidByUserId, paidAmount, paidCurrency, now);
+        if (rejection.isPresent()) {
             return failConfirmation(paymentId, hold,
-                    "payment deadline " + hold.getPaymentDeadlineAt() + " has passed");
-        }
-
-        // compareTo, not equals: BigDecimal equality is scale-sensitive, so 50.0 != 50.00.
-        if (hold.getTotalAmount().compareTo(paidAmount) != 0
-                || !hold.getCurrency().equals(paidCurrency)) {
-            return failConfirmation(paymentId, hold,
-                    "payment " + paidAmount + " " + paidCurrency
-                            + " does not match hold total " + hold.getTotalAmount()
-                            + " " + hold.getCurrency());
-        }
-
-        if (!hold.getUserId().equals(paidByUserId)) {
-            return failConfirmation(paymentId, hold,
-                    "payment was made by user " + paidByUserId
-                            + " but the hold belongs to another user");
+                    reasonFor(rejection.get(), hold, paidByUserId, paidAmount, paidCurrency));
         }
 
         List<SeatHoldItem> holdItems = seatHoldItemRepository.findBySeatHoldId(holdId);
-        Instant now = clock.instant();
 
         // Verify every seat is still held by this hold before mutating anything (§18 step 5).
         // If one slipped, there is no partial confirmation: release the hold and whatever seats
@@ -127,7 +111,7 @@ public class BookingConfirmationService {
         // Must happen BEFORE bookSeatsForHold: that query's clearAutomatically = true detaches
         // this entity, after which dirty checking would silently ignore the change.
         // flushAutomatically = true on the query pushes this update out first.
-        hold.confirm(now);
+        hold.confirm(paidByUserId, paidAmount, paidCurrency, now);
 
         int seatsBooked = seatRepository.bookSeatsForHold(holdId);
         if (seatsBooked != holdItems.size()) {
@@ -172,6 +156,27 @@ public class BookingConfirmationService {
         SeatHold hold = seatHoldRepository.findById(holdId)
                 .orElseThrow(() -> new SeatHoldNotFoundException(holdId));
         hold.reserveForPayment(paymentDeadlineAt);
+    }
+
+    /**
+     * The BookingConfirmationFailed reason text for each rejection. The wording is part of the
+     * published payload, so it stays here rather than in the entity and must not change.
+     */
+    private static String reasonFor(PaymentRejection rejection, SeatHold hold, UUID paidByUserId,
+                                    BigDecimal paidAmount, String paidCurrency) {
+        return switch (rejection) {
+            case NOT_PAYMENT_PENDING ->
+                    "hold is " + hold.getStatus() + ", expected PAYMENT_PENDING";
+            case PAYMENT_DEADLINE_PASSED ->
+                    "payment deadline " + hold.getPaymentDeadlineAt() + " has passed";
+            case AMOUNT_OR_CURRENCY_MISMATCH ->
+                    "payment " + paidAmount + " " + paidCurrency
+                            + " does not match hold total " + hold.getTotalAmount()
+                            + " " + hold.getCurrency();
+            case NOT_HOLD_OWNER ->
+                    "payment was made by user " + paidByUserId
+                            + " but the hold belongs to another user";
+        };
     }
 
     private ConfirmationResult failConfirmation(UUID paymentId, SeatHold hold, String reason) {
